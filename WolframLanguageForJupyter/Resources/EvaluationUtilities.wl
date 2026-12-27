@@ -27,7 +27,7 @@ If[
 		files
 *************************************)
 
-	Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* loopState, applyHook, $canUseFrontEnd *)
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* loopState, applyHook, applyHookToValue, $canUseFrontEnd *)
 
 (************************************
 	wrapper for interacting
@@ -57,6 +57,14 @@ If[
 	interactQ[expr___] := MatchQ[expr, Hold[Interact[___]]];
 	SetAttributes[interactQ, HoldAll];
 
+	(* the value of the last expression before the final semicolon of an input like "expr;" *)
+	$suppressedResult = Null;
+
+	(* for an input like "expr;", save the value of expr in $suppressedResult so that it can be stored in Out[],
+		while still returning Null *)
+	(* HoldPattern is required, as CompoundExpression[..., Null] would otherwise evaluate to Null *)
+	uninteract[HoldPattern[CompoundExpression[exprs___, last_, Null]]] :=
+		UsingFrontEnd[applyHook[$Pre, CompoundExpression[exprs, $suppressedResult = last, Null]]];
 	(* remove any Interact wrappers,
 		apply $Pre,
 		and bring in the Front End for the evaluation of expr *)
@@ -524,6 +532,9 @@ If[
 					Protect[InString];
 				];
 
+				(* forget the suppressed result of any previous expression *)
+				$suppressedResult = Null;
+
 				(* evaluate the expression string *)
 				(* regarding Internal`AllowExceptions, we need to generate the results and messages that
 					are expected when a user evaluation is interrupted by behavior such as an uncaught Throw
@@ -555,13 +566,16 @@ If[
 					];
 					Protect[In];
 					(* apply $Post to the result *)
-					result = applyHook[$Post, result];
+					result = applyHookToValue[$Post, result];
 					(* set the Out[] for this expression *)
+					(* like the main loop, if there is nothing to output because of a final semicolon,
+						store the suppressed value, so that %, %%, and Out[n] can refer to it *)
 					Unprotect[Out];
-					Out[loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1] = result;
+					Out[loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1] =
+						If[result === Null, $suppressedResult, result];
 					Protect[Out];
 					(* create the overall result with $PrePrint *)
-					result = applyHook[$PrePrint, result];
+					result = applyHookToValue[$PrePrint, result];
 					,
 					(* syntax error *)
 					result = $Failed;
