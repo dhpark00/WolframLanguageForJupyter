@@ -8,6 +8,7 @@ Symbols defined:
 	$defaultPageWidth,
 	loopState,
 	applyHook,
+	applyHookToValue,
 	$canUseFrontEnd,
 	$outputSetToTraditionalForm,
 	$outputSetToTeXForm,
@@ -220,6 +221,14 @@ If[
 	applyHook[hook_, value_] /; Length[OwnValues[hook]] != 0 := hook[value];
 	applyHook[hook_, value_] := value;
 	Attributes[applyHook] := HoldAll;
+
+	(* version of applyHook that passes the value of its second argument to the hook, rather than
+		the unevaluated argument itself, like the main loop does for $Post and $PrePrint;
+		this matters for hooks with attributes such as HoldAll and Listable,
+		as those would otherwise see only a symbol *)
+	applyHookToValue[hook_, value_] /; Length[OwnValues[hook]] != 0 := With[{evaluated = value}, hook[evaluated]];
+	applyHookToValue[hook_, value_] := value;
+	Attributes[applyHookToValue] := HoldAll;
 
 	(* can we use the Front End? *)
 	$canUseFrontEnd := (UsingFrontEnd[$FrontEnd] =!= Null);
