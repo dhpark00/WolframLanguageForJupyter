@@ -30,10 +30,13 @@ If[
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "SocketUtilities.wl"}]]; (* sendFrame *)
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "MessagingUtilities.wl"}]]; (* createReplyFrame *)
 
-	Get[FileNameJoin[{DirectoryName[$InputFileName], "EvaluationUtilities.wl"}]]; (* redirectPrint, redirectMessages, simulatedEvaluate *)
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "EvaluationUtilities.wl"}]]; (* redirectPrint, redirectDisplay, sendDisplayData,
+																						redirectMessages, simulatedEvaluate *)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* textQ, toOutTextHTML, toOutImageHTML,
 																							toText, containsPUAQ *)
+
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "LaTeXUtilities.wl"}]]; (* resultToLaTeX *)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "CompletionUtilities.wl"}]]; (* rewriteNamedCharacters *)
 
@@ -118,7 +121,13 @@ If[
 				totalResult,
 
 				(* flag for if there are any unreported error messages after execution of the input *)
-				unreportedErrorMessages
+				unreportedErrorMessages,
+
+				(* the LaTeX forms of the results, with $Failed for any result that has none *)
+				latexResults,
+
+				(* the data to send for each of the results, if any of them has a LaTeX form *)
+				resultData
 			},
 
 			(* if an is_complete_request has been sent, assume jupyter-console is running the kernel,
@@ -140,6 +149,13 @@ If[
 
 			(* redirect Print so that it prints in the Jupyter notebook *)
 			loopState["printFunction"] = (redirectPrint[loopState["frameAssoc"], #1] &);
+			(* -- also, let Print display LaTeX, unless jupyter-console is running the kernel *)
+			loopState["displayFunction"] =
+				If[
+					loopState["isCompleteRequestSent"],
+					False,
+					(redirectDisplay[loopState["frameAssoc"], #1, #2] &)
+				];
 
 			(* if loopState["redirectMessages"] is True,
 				update Jupyter explicitly with any errors that occur DURING the execution of the input *)
@@ -160,8 +176,9 @@ If[
 			(* evaluate the input, and store the total result in totalResult *)
 			totalResult = simulatedEvaluate[loopState["frameAssoc"]["content"]["code"]];
 			
-			(* restore printFunction to False *)
+			(* restore printFunction and displayFunction to False *)
 			loopState["printFunction"] = False;
+			loopState["displayFunction"] = False;
 
 			(* unset messageFormatter and Internal`$MessageFormatter *)
 			Unset[messageFormatter];
@@ -214,6 +231,65 @@ If[
 						True
 					];
 				];
+				(* increment loopState["executionCount"] as needed *)
+				loopState["executionCount"] += totalResult["ConsumedIndices"];
+				Return[];
+			];
+
+			(* find the results that can be displayed as LaTeX *)
+			latexResults =
+				If[
+					loopState["isCompleteRequestSent"] || TrueQ[totalResult["InteractStatus"]],
+					{},
+					resultToLaTeX /@ totalResult["EvaluationResult"]
+				];
+
+			(* if there are any, send each result on its own, in the format that suits it *)
+			(* NOTE: a LaTeX result must not have an HTML form, since Jupyter would prefer that *)
+			If[
+				AnyTrue[latexResults, StringQ],
+				(* report any unreported error messages before the results *)
+				If[unreportedErrorMessages,
+					redirectMessages[
+						loopState["frameAssoc"],
+						"",
+						totalResult["GeneratedMessages"],
+						(* do not add a newline *)
+						False,
+						(* drop message name *)
+						True
+					];
+				];
+				resultData =
+					MapThread[
+						Association[
+							If[
+								StringQ[#2],
+								"text/latex" -> #2,
+								"text/html" -> StringJoin["<div>", If[textQ[#1], toOutTextHTML[#1], toOutImageHTML[#1]], "</div>"]
+							],
+							"text/plain" -> toText[#1]
+						] &,
+						{totalResult["EvaluationResult"], latexResults}
+					];
+				(* Jupyter expects one execute_result at most, so use display_data for the other results *)
+				sendDisplayData[loopState["frameAssoc"], #1] & /@ Most[resultData];
+				loopState["ioPubReplyFrame"] =
+					createReplyFrame[
+						loopState["frameAssoc"],
+						"execute_result",
+						ExportByteArray[
+							Association[
+								"execution_count" -> Last[totalResult["EvaluationResultOutputLineIndices"]],
+								"data" -> Last[resultData],
+								"metadata" -> Association[]
+							],
+							"JSON",
+							"Compact" -> True
+						],
+						(* do not branch off *)
+						False
+					];
 				(* increment loopState["executionCount"] as needed *)
 				loopState["executionCount"] += totalResult["ConsumedIndices"];
 				Return[];
