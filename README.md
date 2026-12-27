@@ -93,7 +93,7 @@ After the In[] prompt you can now type a Wolfram Language command (use shift-ent
 
 ![in-out-1](images/in-out-01.png)
 
-Outputs are either strings, for simple textual results, or images, for graphics and typeset results:
+Outputs are strings, for simple textual results, LaTeX, for typeset results, or images, for graphics:
 
 ![in-out-2](images/in-out-02.png)
 

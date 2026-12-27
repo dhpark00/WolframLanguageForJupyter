@@ -195,6 +195,9 @@ If[
 	(* determine if a result can only be displayed as an image *)
 	imageQ[expr_] :=
 		Which[
+			(* NOTE: textQ considers these to be text, but their textual form shows their internal structure *)
+			$canUseFrontEnd && Head[expr] === Dataset,
+				True,
 			textQ[expr] || textFormQ[expr],
 				False,
 			(* these have no reasonable textual form *)
@@ -205,8 +208,7 @@ If[
 					(* the icons of objects such as InterpolatingFunction, and the dots after the digits of
 						objects such as Root, do not count *)
 					ReplaceAll[
-						(* NOTE: some objects (e.g., Dataset) only have their actual boxes when the frontend is in use *)
-						UsingFrontEnd[ToBoxes[expr, StandardForm]],
+						ToBoxes[expr, StandardForm],
 						{
 							InterpretationBox[RowBox[{TagBox[_, "SummaryHead", ___], ___}], ___] -> "",
 							InterpretationBox[DynamicModuleBox[_, TemplateBox[_, "IconizedObject", ___], ___], ___] -> "",
