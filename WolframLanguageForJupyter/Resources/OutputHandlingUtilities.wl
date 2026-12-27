@@ -299,6 +299,15 @@ If[
 			];
 		];
 
+	(* the resolution, in dots per inch, that results are rasterized with *)
+	(* NOTE: this is twice the resolution that images are displayed with, so that they are sharp on any screen *)
+	rasterResolution := If[NumericQ[$ImageResolution], $ImageResolution, 144];
+
+	(* the width, in browser pixels, that an image in the PNG format should be displayed with *)
+	displayWidth[imageData_] :=
+		(* the width in pixels is in bytes 17 to 20 of the format *)
+		Max[1, Round[FromDigits[Normal[imageData[[17 ;; 20]]], 256] * 72 / rasterResolution]];
+
 	(* generate a byte array of image data for the rasterized form of a result *)
 	toImageData[result_] :=
 		Module[
@@ -311,7 +320,7 @@ If[
 				Head[result] === Manipulate,
 				preprocessedForm = result;
 				,
-				preprocessedForm = Rasterize[result];
+				preprocessedForm = Rasterize[result, ImageResolution -> rasterResolution];
 			];
 			(* if the preprocessing failed, return $Failed *)
 			If[
@@ -322,7 +331,9 @@ If[
 			Return[
 				ExportByteArray[
 					preprocessedForm,
-					"PNG"
+					"PNG",
+					(* a Manipulate is only rasterized here *)
+					If[Head[preprocessedForm] === Manipulate, ImageResolution -> rasterResolution, Sequence @@ {}]
 				]
 			];
 		];
@@ -356,7 +367,9 @@ If[
 			Return[
 				StringJoin[
 					(* display a inlined PNG image encoded in base64 *)
-					"<img alt=\"Output\" src=\"data:image/png;base64,",
+					"<img alt=\"Output\" width=\"",
+					ToString[displayWidth[imageData]],
+					"\" src=\"data:image/png;base64,",
 					(* the rasterized form of the result, converted to base64 *)
 					imageInBase64,
 					(* end the element *)
