@@ -9,6 +9,8 @@ Description:
 		notebooks
 Symbols defined:
 	textQ,
+	textFormQ,
+	imageQ,
 	toText,
 	toOutTextHTML,
 	toImageData,
@@ -173,6 +175,47 @@ If[
 	   	(* otherwise, no, the result should not be displayed as text *)
 	   	Return[False];
 	];
+
+(************************************
+	utilities for determining if a
+		result that has no LaTeX form
+		should be displayed as an image
+*************************************)
+
+	(* determine if a result is wrapped with a form that asks for a textual format *)
+	textFormQ[expr_] :=
+		MatchQ[Head[expr], InputForm | OutputForm | FullForm | TeXForm | MathMLForm | CForm | FortranForm];
+
+	(* the boxes that can only be displayed as an image: graphics, colors, dynamic objects, and controls *)
+	imageBoxes =
+		GraphicsBox | Graphics3DBox | RasterBox | DynamicBox | DynamicModuleBox |
+			SliderBox | Slider2DBox | CheckboxBox | RadioButtonBox | PopupMenuBox | InputFieldBox | ColorSetterBox |
+			TemplateBox[_, _String?(StringContainsQ[#1, "Swatch"] &), ___];
+
+	(* determine if a result can only be displayed as an image *)
+	imageQ[expr_] :=
+		Which[
+			textQ[expr] || textFormQ[expr],
+				False,
+			(* these have no reasonable textual form *)
+			$outputSetToTeXForm || $outputSetToTraditionalForm || Head[expr] === TraditionalForm,
+				True,
+			True,
+				!FreeQ[
+					(* the icons of objects such as InterpolatingFunction, and the dots after the digits of
+						objects such as Root, do not count *)
+					ReplaceAll[
+						(* NOTE: some objects (e.g., Dataset) only have their actual boxes when the frontend is in use *)
+						UsingFrontEnd[ToBoxes[expr, StandardForm]],
+						{
+							InterpretationBox[RowBox[{TagBox[_, "SummaryHead", ___], ___}], ___] -> "",
+							InterpretationBox[DynamicModuleBox[_, TemplateBox[_, "IconizedObject", ___], ___], ___] -> "",
+							DynamicBox[FEPrivate`FrontEndResource["FEExpressions", _], ___] -> ""
+						}
+					],
+					imageBoxes
+				]
+		];
 
 (************************************
 	utilities for generating

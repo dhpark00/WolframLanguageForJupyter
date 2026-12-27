@@ -25,7 +25,7 @@ Symbols defined:
 Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* $outputSetToTeXForm,
 																				$outputSetToTraditionalForm *)
 
-Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* textQ, containsPUAQ *)
+Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* textQ, textFormQ, containsPUAQ *)
 
 (************************************
 	symbols for use by the rest of
@@ -95,7 +95,7 @@ If[
 			"\[ScriptCapitalR]" -> "\\mathcal{R}", "\[HBar]" -> "\\hbar", "\[ScriptL]" -> "\\ell",
 			"\[ImaginaryI]" -> "i", "\[ImaginaryJ]" -> "j", "\[ExponentialE]" -> "e", "\[DifferentialD]" -> "d",
 			"\[CapitalDifferentialD]" -> "D", "\[Infinity]" -> "\\infty", "\[Degree]" -> "{}^{\\circ}",
-			"\[Wedge]" -> "\\wedge", "\[Vee]" -> "\\vee", "\[And]" -> "\\wedge", "\[Or]" -> "\\vee",
+			"\[Wedge]" -> "\\wedge", "\[Vee]" -> "\\vee",
 			"\[Not]" -> "\\neg", "\[CenterDot]" -> "\\cdot", "\[Times]" -> "\\times", "\[Cross]" -> "\\times",
 			"\[CircleTimes]" -> "\\otimes", "\[CirclePlus]" -> "\\oplus", "\[FilledCircle]" -> "\\bullet",
 			"\[Star]" -> "\\star", "\[PlusMinus]" -> "\\pm", "\[MinusPlus]" -> "\\mp",
@@ -115,16 +115,82 @@ If[
 			"\[InvisibleTimes]" -> $thinSpace, "\[InvisibleSpace]" -> "", "\[InvisibleComma]" -> "",
 			"\[InvisibleApplication]" -> "", "\[NoBreak]" -> "", "\[Null]" -> "", "\[AutoSpace]" -> "",
 			"\[ThinSpace]" -> $thinSpace, "\[MediumSpace]" -> $thinSpace, "\[VeryThinSpace]" -> "", "\[NonBreakingSpace]" -> "\\ ",
+			"\[And]" -> "\\land", "\[Or]" -> "\\lor", "\[Xor]" -> "\\veebar", "\[Equivalent]" -> "\\Leftrightarrow",
+			"\[ForAll]" -> "\\forall", "\[Exists]" -> "\\exists", "\[NotExists]" -> "\\nexists",
+			"\[Union]" -> "\\cup", "\[Intersection]" -> "\\cap", "\[EmptySet]" -> "\\varnothing",
+			"\[Subset]" -> "\\subset", "\[SubsetEqual]" -> "\\subseteq",
+			"\[Superset]" -> "\\supset", "\[SupersetEqual]" -> "\\supseteq",
+			"\[TensorProduct]" -> "\\otimes", "\[TensorWedge]" -> "\\wedge", "\[SmallCircle]" -> "\\circ",
+			"\[Distributed]" -> "\\sim", "\[Conditioned]" -> "|", "\[DirectedEdge]" -> "\\rightarrow",
+			"\[UndirectedEdge]" -> "\\leftrightarrow", "\[TwoWayRule]" -> "\\leftrightarrow",
+			"\[Limit]" -> "\\lim", "\[MaxLimit]" -> "\\limsup", "\[MinLimit]" -> "\\liminf",
+			"\[DifferenceDelta]" -> "\\Delta", "\[ContourIntegral]" -> "\\oint",
+			"\[ConjugateTranspose]" -> "\\dagger", "\[HermitianConjugate]" -> "\\dagger",
+			"\[LeftDoubleBracketingBar]" -> "\\|", "\[RightDoubleBracketingBar]" -> "\\|",
+			"\[LeftFloor]" -> "\\lfloor", "\[RightFloor]" -> "\\rfloor",
+			"\[LeftCeiling]" -> "\\lceil", "\[RightCeiling]" -> "\\rceil",
+			"\[LeftSkeleton]" -> "\\ll", "\[RightSkeleton]" -> "\\gg", "\[Continuation]" -> "\\ldots",
+			"\[Micro]" -> "\\mu", "\[WeierstrassP]" -> "\\wp", "\[Aleph]" -> "\\aleph", "\[Digamma]" -> "\\digamma",
+			"\[Piecewise]" -> "\\{", "\[InvisiblePrefixScriptBase]" -> "{}", "\[InvisiblePostfixScriptBase]" -> "{}",
 			"\\" -> "\\backslash", "{" -> "\\{", "}" -> "\\}", "$" -> "\\$", "%" -> "\\%", "#" -> "\\#",
-			"&" -> "\\&", "_" -> "\\_", "^" -> "\\wedge", "~" -> "\\sim", " " -> "\\ "
+			"&" -> "\\&", "_" -> "\\_", "^" -> "\\hat{\\ }", "~" -> "\\sim", " " -> "\\ "
 		];
 
-	(* convert a character for use in math mode, giving up on characters that only Wolfram fonts have *)
+	(* the character with a given Wolfram Language name, or Nothing if there is none *)
+	namedCharacter[name_] :=
+		Replace[
+			Quiet[ToExpression[StringJoin["\"\\[", name, "]\""], InputForm]],
+			Except[_String?(StringLength[#1] == 1 &)] -> Nothing
+		];
+
+	(* add the letters that Wolfram fonts have in several styles *)
+	(* NOTE: letters that are already in the table keep their command *)
+	latexCharacters =
+		Join[
+			Association[
+				Flatten[
+					Table[
+						With[
+							{upper = ToUpperCase[letter]},
+							{
+								namedCharacter["ScriptCapital" <> upper] -> "\\mathcal{" <> upper <> "}",
+								namedCharacter["GothicCapital" <> upper] -> "\\mathfrak{" <> upper <> "}",
+								namedCharacter["Gothic" <> upper] -> "\\mathfrak{" <> letter <> "}",
+								namedCharacter["DoubleStruckCapital" <> upper] -> "\\mathbb{" <> upper <> "}",
+								(* the fonts of MathJax and KaTeX lack the lowercase letters of these two styles *)
+								namedCharacter["Script" <> upper] -> "\\mathsf{" <> letter <> "}",
+								namedCharacter["DoubleStruck" <> upper] -> "\\mathbf{" <> letter <> "}",
+								namedCharacter["FormalCapital" <> upper] -> upper,
+								namedCharacter["Formal" <> upper] -> letter
+							}
+						],
+						{letter, CharacterRange["a", "z"]}
+					]
+				]
+			],
+			latexCharacters
+		];
+
+	(* convert a character for use in math mode *)
 	characterToLaTeX[char_] :=
 		Lookup[
 			latexCharacters,
 			char,
-			If[containsPUAQ[char] || First[ToCharacterCode[char, "Unicode"]] < 32, Throw[$Failed, latexTag], char]
+			Which[
+				First[ToCharacterCode[char, "Unicode"]] < 32,
+					Throw[$Failed, latexTag],
+				(* use the name of a character that only Wolfram fonts have *)
+				containsPUAQ[char],
+					First[
+						StringCases[
+							ToString[char, InputForm, CharacterEncoding -> "PrintableASCII"],
+							"\\[" ~~ name : LetterCharacter .. ~~ "]" :> StringJoin["\\mathrm{", name, "}"]
+						],
+						Throw[$Failed, latexTag]
+					],
+				True,
+					char
+			]
 		];
 
 	(* convert every character of a string for use in math mode *)
@@ -133,7 +199,7 @@ If[
 	(* convert a string for use inside of \text and the like *)
 	escapeText[str_] :=
 		If[
-			containsPUAQ[str] || StringContainsQ[str, "\n" | "\r" | "\t"],
+			StringContainsQ[str, "\n" | "\r" | "\t"],
 			Throw[$Failed, latexTag],
 			StringDelete[
 				StringReplace[
@@ -141,7 +207,7 @@ If[
 					{
 						char : ("{" | "}" | "$") :> StringJoin["\\", char],
 						(* the other special characters are only available, in all renderers, in math mode *)
-						char : Except[" "] /; KeyExistsQ[latexCharacters, char] :>
+						char : Except[" "] /; KeyExistsQ[latexCharacters, char] || containsPUAQ[char] :>
 							StringJoin["}", characterToLaTeX[char], "\\text{"]
 					}
 				],
@@ -159,6 +225,9 @@ If[
 		Which[
 			StringTrim[str] === "",
 				StringRepeat["\\ ", StringLength[str]],
+			(* a formatted number *)
+			StringMatchQ[str, RegularExpression["-?\\d+(\\.\\d*)?"]],
+				str,
 			(* a sequence of single characters, as in " = " or "\[Alpha] = " *)
 			!StringContainsQ[str, RegularExpression["[\\p{L}]{2}"]] && StringContainsQ[str, "=" | "+" | "<" | ">"],
 				charactersToLaTeX[StringDelete[str, " "]],
@@ -173,7 +242,7 @@ If[
 	latexOperators =
 		Association[
 			"->" -> "\\rightarrow", ":>" -> ":\\rightarrow", "<=" -> "\\leq", ">=" -> "\\geq", "!=" -> "\\neq",
-			"*^" -> "\\times 10^"
+			"*^" -> "\\times 10^", "&&" -> "\\land", "||" -> "\\lor", "<->" -> "\\leftrightarrow"
 		];
 
 	(* a number, in the form that StandardForm gives it: digits, precision mark, and exponent *)
@@ -218,7 +287,7 @@ If[
 				mixedStringToLaTeX[token],
 			(* string *)
 			StringLength[token] > 1 && StringStartsQ[token, "\""] && StringEndsQ[token, "\""],
-				stringToLaTeX[StringReplace[StringTake[token, {2, -2}], {"\\\"" -> "\"", "\\\\" -> "\\"}]],
+				stringToLaTeX[StringReplace[StringTake[token, {2, -2}], {"\\\"" -> "\"", "\\\\" -> "\\", "\\n" -> "\n", "\\t" -> "\t"}]],
 			(* multiplication *)
 			token =!= "" && StringTrim[token] === "",
 				$thinSpace,
@@ -396,6 +465,51 @@ If[
 	conversion of boxes
 *************************************)
 
+	(* the operators that have their limits below and above them, rather than any other script *)
+	limitsPattern =
+		"\[Sum]" | "\[Product]" | "\[Integral]" | "\[Limit]" | "\[MaxLimit]" | "\[MinLimit]";
+
+	(* the units of a quantity, which are upright *)
+	unitToLaTeX[box_] := StringJoin["\\mathrm{", scriptToLaTeX[box], "}"];
+
+	(* the one-line textual form of an object that is displayed as a panel with an icon (e.g., InterpolatingFunction) *)
+	summaryToLaTeX[head_, expr_] :=
+		With[
+			{str = ToString[Unevaluated[expr], OutputForm, PageWidth -> Infinity]},
+			If[
+				StringLength[str] <= $latexLineWidth && !StringContainsQ[str, "\n"],
+				StringJoin["\\text{", escapeText[str], "}"],
+				StringJoin[boxToLaTeX[head], " [ \\ldots ]"]
+			]
+		];
+	SetAttributes[summaryToLaTeX, HoldRest];
+
+	(* the function that the frontend displays a type of TemplateBox with *)
+	templateFunction[name_String] :=
+		With[
+			{
+				function =
+					If[
+						$canUseFrontEnd,
+						Quiet[UsingFrontEnd[CurrentValue[{StyleDefinitions, name, "TemplateBoxOptionsDisplayFunction"}]]],
+						None
+					]
+			},
+			(* remember the function, as asking the frontend is slow *)
+			If[Head[function] === Function, templateFunction[name] = function, None]
+		];
+	templateFunction[_] := None;
+
+	(* the boxes that a display function gives for the arguments of a TemplateBox *)
+	applyTemplate[function_, boxes_] :=
+		(
+			function /.
+				{
+					TemplateSlotSequence[n_Integer, separator_] :> RuleCondition[Sequence @@ Riffle[Drop[boxes, n - 1], separator]],
+					TemplateSlotSequence[n_Integer] :> RuleCondition[Sequence @@ Drop[boxes, n - 1]]
+				}
+		) @@ boxes;
+
 	(* convert a box expression, throwing $Failed if it contains anything unknown *)
 	boxToLaTeX[box_String] := tokenToLaTeX[box];
 	boxToLaTeX[box_Integer] := ToString[box];
@@ -403,7 +517,17 @@ If[
 
 	boxToLaTeX[box : StyleBox[contents_, ___]] /; blankBoxQ[box] := StringJoin["\\phantom{", boxToLaTeX[contents], "}"];
 	boxToLaTeX[StyleBox[contents_, styles___]] := applyStyles[boxToLaTeX[contents], {styles}];
-	boxToLaTeX[(InterpretationBox | TagBox | FormBox | AdjustmentBox)[contents_, ___]] := boxToLaTeX[contents];
+	boxToLaTeX[InterpretationBox[RowBox[{TagBox[head_, "SummaryHead", ___], ___}], expr_, ___]] := summaryToLaTeX[head, expr];
+	(* a part that the frontend displays as an icon, such as a long condition in a ConditionalExpression *)
+	boxToLaTeX[InterpretationBox[DynamicModuleBox[_, TemplateBox[_, "IconizedObject", ___], ___], expr_, ___]] :=
+		boxToLaTeX[ToBoxes[expr, StandardForm]];
+	(* a frame that has been asked for, as opposed to one that is a part of how an expression is displayed *)
+	boxToLaTeX[FrameBox[contents_, ___, StripOnInput -> False, ___]] := StringJoin["\\boxed{", boxToLaTeX[contents], "}"];
+	boxToLaTeX[
+		(InterpretationBox | TagBox | FormBox | AdjustmentBox | FrameBox | PanelBox | PaneBox | ItemBox | TooltipBox)[contents_, ___]
+	] := boxToLaTeX[contents];
+	(* the dots after the digits of, e.g., a Root object *)
+	boxToLaTeX[DynamicBox[FEPrivate`FrontEndResource["FEExpressions", "NumericalApproximationElider"], ___]] := "\\ldots";
 
 	boxToLaTeX[SubscriptBox[base_, sub_, ___]] := scriptsToLaTeX[base, sub, " "];
 	(* put a power of something that already has a superscript in parentheses,
@@ -425,13 +549,15 @@ If[
 				StringJoin["\\overset{", scriptToLaTeX[over], "}{", tex, "}"]
 			]
 		];
+	boxToLaTeX[UnderscriptBox[base : limitsPattern, under_, ___]] :=
+		StringJoin[boxToLaTeX[base], "_{", scriptToLaTeX[under], "}"];
 	boxToLaTeX[UnderscriptBox[base_, under_, ___]] :=
 		If[
 			accentName[under] === "_",
 			StringJoin["\\underline{", boxToLaTeX[base], "}"],
 			StringJoin["\\underset{", scriptToLaTeX[under], "}{", boxToLaTeX[base], "}"]
 		];
-	boxToLaTeX[UnderoverscriptBox[base : ("\[Sum]" | "\[Product]" | "\[Integral]"), under_, over_, ___]] :=
+	boxToLaTeX[UnderoverscriptBox[base : limitsPattern, under_, over_, ___]] :=
 		StringJoin[boxToLaTeX[base], "_{", scriptToLaTeX[under], "}^{", scriptToLaTeX[over], "}"];
 	boxToLaTeX[UnderoverscriptBox[base_, under_, over_, ___]] :=
 		boxToLaTeX[UnderscriptBox[OverscriptBox[base, over], under]];
@@ -440,6 +566,19 @@ If[
 	boxToLaTeX[SqrtBox[contents_, ___]] := StringJoin["\\sqrt{", boxToLaTeX[contents], "}"];
 	boxToLaTeX[RadicalBox[contents_, index_, ___]] :=
 		StringJoin["\\sqrt[", scriptToLaTeX[index], "]{", boxToLaTeX[contents], "}"];
+	boxToLaTeX[GridBox[{{"\[Piecewise]", cases_}}, ___]] :=
+		Replace[
+			unwrapBox[cases],
+			{
+				GridBox[rows : {__List}, ___] :>
+					StringJoin[
+						"\\begin{cases} ",
+						StringRiffle[(StringRiffle[(groupLaTeX[boxToLaTeX[#1]] &) /@ #1, " & "] &) /@ rows, " \\\\ "],
+						" \\end{cases}"
+					],
+				_ :> Throw[$Failed, latexTag]
+			}
+		];
 	boxToLaTeX[GridBox[rows : {__List}, ___]] :=
 		StringJoin[
 			"\\begin{array}{", StringRepeat["c", Max[1, Length /@ rows]], "} ",
@@ -454,7 +593,16 @@ If[
 	boxToLaTeX[TemplateBox[{base_, sub_, sup_}, "Subsuperscript", ___]] := boxToLaTeX[SubsuperscriptBox[base, sub, sup]];
 	(* a constant of integration *)
 	boxToLaTeX[TemplateBox[{index_}, "C", ___]] := boxToLaTeX[SubscriptBox["c", index]];
-	boxToLaTeX[TemplateBox[boxes_List, _, ___, DisplayFunction -> function_, ___]] := boxToLaTeX[function @@ boxes];
+	boxToLaTeX[TemplateBox[{number_, unit_, ___}, "Quantity", ___]] :=
+		StringJoin[boxToLaTeX[number], " ", $thinSpace, " ", unitToLaTeX[unit]];
+	boxToLaTeX[TemplateBox[{name_, ___}, "Entity" | "EntityClass" | "EntityProperty", ___]] := boxToLaTeX[name];
+	(* an exact number that is displayed through its approximate value *)
+	boxToLaTeX[TemplateBox[{name_, number_, ___}, "NumericalApproximation", ___]] :=
+		StringJoin["\\mathrm{", name, "} [ ", boxToLaTeX[number], " ]"];
+	boxToLaTeX[TemplateBox[boxes_List, _, ___, DisplayFunction -> function_, ___]] := boxToLaTeX[applyTemplate[function, boxes]];
+	(* any other template (e.g., ConditionalExpression, KroneckerDelta), as the frontend displays it *)
+	boxToLaTeX[TemplateBox[boxes_List, name_, ___]] /; templateFunction[name] =!= None :=
+		boxToLaTeX[applyTemplate[templateFunction[name], boxes]];
 
 	(* graphics, dynamic objects, and so on *)
 	boxToLaTeX[_] := Throw[$Failed, latexTag];
@@ -538,23 +686,23 @@ If[
 			{boxes, tex},
 			(* respect any format that has been asked for explicitly *)
 			If[
-				MatchQ[Head[result], InputForm | OutputForm | FullForm | TeXForm | MathMLForm | CForm | FortranForm] ||
-					$outputSetToTeXForm || $outputSetToTraditionalForm,
+				textFormQ[result] || $outputSetToTeXForm,
 				Return[$Failed, Module];
 			];
-			boxes = ToBoxes[result, StandardForm];
+			boxes = ToBoxes[result, If[$outputSetToTraditionalForm, TraditionalForm, StandardForm]];
 			If[
 				typesetQ[boxes],
 				Return[markLaTeX[boxesToLaTeX[boxes]], Module];
 			];
-			(* use LaTeX instead of an image for a short result on a single line, but keep simple results as text *)
+			(* keep simple results as text, and long results that cannot be broken into lines as well,
+				since text is wrapped *)
 			If[
 				textQ[result],
 				Return[$Failed, Module];
 			];
 			tex = boxesToLaTeX[boxes];
 			If[
-				StringQ[tex] && latexWidth[tex] <= $latexLineWidth,
+				StringQ[tex] && (latexWidth[tex] <= $latexLineWidth || StringStartsQ[tex, "\\begin{aligned}"]),
 				markLaTeX[tex],
 				$Failed
 			]

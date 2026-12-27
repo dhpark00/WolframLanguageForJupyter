@@ -33,7 +33,7 @@ If[
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "EvaluationUtilities.wl"}]]; (* redirectPrint, redirectDisplay, sendDisplayData,
 																						redirectMessages, simulatedEvaluate *)
 
-	Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* textQ, toOutTextHTML, toOutImageHTML,
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* imageQ, toOutTextHTML, toOutImageHTML,
 																							toText, containsPUAQ *)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "LaTeXUtilities.wl"}]]; (* resultToLaTeX *)
@@ -266,7 +266,7 @@ If[
 							If[
 								StringQ[#2],
 								"text/latex" -> #2,
-								"text/html" -> StringJoin["<div>", If[textQ[#1], toOutTextHTML[#1], toOutImageHTML[#1]], "</div>"]
+								"text/html" -> StringJoin["<div>", If[imageQ[#1], toOutImageHTML[#1], toOutTextHTML[#1]], "</div>"]
 							],
 							"text/plain" -> toText[#1]
 						] &,
@@ -354,13 +354,8 @@ If[
 						"Compact" -> True
 					];
 				,
-				(* if every output line can be formatted as text, use a function that converts the output to text *)
-				(* otherwise, use a function that converts the output to an image *)
-				(* TODO: allow for mixing text and image results *)
-				If[AllTrue[totalResult["EvaluationResult"], textQ],
-					toOut = toOutTextHTML,
-					toOut = toOutImageHTML
-				];
+				(* convert graphics and the like to an image, and any other output to text *)
+				toOut = (If[imageQ[#1], toOutImageHTML[#1], toOutTextHTML[#1]] &);
 				(* prepare the content for a reply message frame to be sent on the IO Publish socket *)
 				ioPubReplyContent = ExportByteArray[
 					Association[
