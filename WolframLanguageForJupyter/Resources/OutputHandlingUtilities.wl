@@ -32,8 +32,7 @@ If[
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* $canUseFrontEnd, $outputSetToTeXForm,
 																					$outputSetToTraditionalForm,
-																					$trueFormatType, $truePageWidth,
-																					failedInBase64 *)
+																					$trueFormatType, $truePageWidth *)
 
 (************************************
 	private symbols
@@ -303,30 +302,9 @@ If[
 				(* if the rasterization did not fail, convert it to base 64 *)
 				imageInBase64 = BaseEncode[imageData];
 				,
-				(* if the rasterization did fail, try to rasterize result with Shallow *)
-				imageData =
-					toImageData[
-						$trueFormatType[Shallow[result]]
-					];
-				If[
-					!FailureQ[imageData],
-					(* if the rasterization did not fail, convert it to base 64 *)
-					imageInBase64 = BaseEncode[imageData];
-					,
-					(* if the rasterization did fail, try to rasterize $Failed *)
-					imageData =
-						toImageData[
-							$trueFormatType[$Failed]
-						];
-					If[
-						!FailureQ[imageData],
-						(* if the rasterization did not fail, convert it to base 64 *)
-						imageInBase64 = BaseEncode[imageData];
-						,
-						(* if the rasterization did fail, use a hard-coded base64 rasterization of $Failed *)
-						imageInBase64 = failedInBase64;
-					];
-				];
+				(* if the rasterization did fail (e.g., since the result is too large for an image),
+					display the textual form of the result, rather than an image of an abbreviated result *)
+				Return[toOutTextHTML[result]];
 			];
 
 			(* return HTML for the rasterized form of result *)

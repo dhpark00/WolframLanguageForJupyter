@@ -8,6 +8,7 @@ Description:
 Symbols defined:
 	Print,
 	redirectPrint,
+	redirectDisplay,
 	redirectMessages,
 	simulatedEvaluate
 *************************************************)
@@ -28,6 +29,8 @@ If[
 *************************************)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* loopState, applyHook, $canUseFrontEnd *)
+
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "LaTeXUtilities.wl"}]]; (* printToLaTeX *)
 
 (************************************
 	wrapper for interacting
@@ -77,8 +80,20 @@ If[
 		Block[
 			{
 				$inPrint = True,
-				$Output
+				$Output,
+				(* the LaTeX form of what should be printed *)
+				latex = $Failed
 			},
+			(* display typeset expressions (e.g., indexed tensors) as LaTeX, if possible *)
+			If[
+				loopState["displayFunction"] =!= False,
+				latex = printToLaTeX[{ourArgs}];
+			];
+			If[
+				StringQ[latex],
+				loopState["displayFunction"][latex, ToString[Row[{ourArgs}]]];
+				Return[Null, Block];
+			];
 			If[
 				loopState["printFunction"] =!= False,
 				$Output = {OpenWrite[FormatType -> OutputForm]};
@@ -252,6 +267,38 @@ If[
 					],
 					(* and without branching off *)
 					False
+			]
+		];
+
+	(* display LaTeX in Jupyter, with plain text for frontends that cannot display LaTeX *)
+	redirectDisplay[currentSourceFrame_, latex_, plainText_] :=
+		sendDisplayData[
+			currentSourceFrame,
+			Association["text/latex" -> latex, "text/plain" -> plainText]
+		];
+
+	(* send output to Jupyter that is not the (last) result of an evaluation *)
+	sendDisplayData[currentSourceFrame_, displayData_] :=
+		(* send a frame *)
+		sendFrame[
+			(* on the IO Publish socket *)
+			ioPubSocket,
+			(* create the frame *)
+			createReplyFrame[
+				(* using the current source frame *)
+				currentSourceFrame,
+				(* see https://jupyter-client.readthedocs.io/en/stable/messaging.html#display-data *)
+				"display_data",
+				ExportByteArray[
+					Association[
+						"data" -> displayData,
+						"metadata" -> Association[]
+					],
+					"JSON",
+					"Compact" -> True
+				],
+				(* and without branching off *)
+				False
 			]
 		];
 
