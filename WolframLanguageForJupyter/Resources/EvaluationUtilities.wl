@@ -32,6 +32,8 @@ If[
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "LaTeXUtilities.wl"}]]; (* printToLaTeX *)
 
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "ShorteningUtilities.wl"}]]; (* $OutputLineLimit, FullOutput, shortenText *)
+
 (************************************
 	wrapper for interacting
 		with the cloud
@@ -84,6 +86,12 @@ If[
 	(* TODO: review other methods: through EvaluationData or WSTP so we don't redefine Print *)
 	(* TODO: remove this and just permanently set $Output to {..., loopState["WolframLanguageForJupyter-stdout"], ...} *)
 	Unprotect[Print];
+	(* print the contents of FullOutput without shortening them *)
+	Print[ourArgs___] :=
+		Block[
+			{$OutputLineLimit = Infinity},
+			Print @@ Replace[{ourArgs}, FullOutput[arg_] :> arg, {1}]
+		] /; MemberQ[{ourArgs}, _FullOutput];
 	Print[ourArgs___, opts:OptionsPattern[]] :=
 		Block[
 			{
@@ -99,7 +107,7 @@ If[
 			];
 			If[
 				StringQ[latex],
-				loopState["displayFunction"][latex, ToString[Row[{ourArgs}]]];
+				loopState["displayFunction"][latex, shortenText[ToString[Row[{ourArgs}]]]];
 				Return[Null, Block];
 			];
 			If[
@@ -109,7 +117,8 @@ If[
 					!FailureQ[First[$Output]],
 					Print[ourArgs, opts];
 					loopState["printFunction"][
-						Import[$Output[[1,1]], "String"]
+						(* text that has been put together on purpose is not shortened *)
+						If[AllTrue[{ourArgs}, StringQ], Identity, shortenText][Import[$Output[[1,1]], "String"]]
 					];
 					Close[First[$Output]];
 				];
@@ -619,7 +628,11 @@ If[
 						store the suppressed value, so that %, %%, and Out[n] can refer to it *)
 					Unprotect[Out];
 					Out[loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1] =
-						If[result === Null, $suppressedResult, result];
+						Replace[
+							If[result === Null, $suppressedResult, result],
+							(* FullOutput only affects how the result is displayed *)
+							FullOutput[contents_] :> contents
+						];
 					Protect[Out];
 					(* create the overall result with $PrePrint *)
 					result = applyHookToValue[$PrePrint, result];

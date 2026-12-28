@@ -12,6 +12,7 @@ Symbols defined:
 	textFormQ,
 	imageQ,
 	toText,
+	toResultText,
 	toOutTextHTML,
 	toImageData,
 	toOutImageHTML
@@ -35,6 +36,9 @@ If[
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* $canUseFrontEnd, $outputSetToTeXForm,
 																					$outputSetToTraditionalForm,
 																					$trueFormatType, $truePageWidth *)
+
+	Get[FileNameJoin[{DirectoryName[$InputFileName], "ShorteningUtilities.wl"}]]; (* FullOutput, shortenText, longSumOrListQ,
+																						outputTooLongQ, shorteningNote *)
 
 (************************************
 	private symbols
@@ -193,6 +197,7 @@ If[
 			TemplateBox[_, _String?(StringContainsQ[#1, "Swatch"] &), ___];
 
 	(* determine if a result can only be displayed as an image *)
+	imageQ[FullOutput[expr_]] := imageQ[expr];
 	imageQ[expr_] :=
 		Which[
 			(* NOTE: textQ considers these to be text, but their textual form shows their internal structure *)
@@ -242,8 +247,40 @@ If[
 	(* generate the textual form of a result using the current PageWidth setting for $Output *)
 	toText[result_] := toText[result, $truePageWidth];
 
+	(* generate the textual form of a result, shortened if it is too long;
+		line is the number of its output line, for the note that is added if the result is shortened *)
+	toResultText[FullOutput[result_], line_] := toText[result];
+	toResultText[result_, line_] :=
+		Module[
+			{text, short},
+			(* NOTE: the full text of a very long result takes a long time to generate *)
+			If[
+				longSumOrListQ[result] && !$outputSetToTeXForm,
+				text = toText[Short[result, 10]];
+				If[
+					StringContainsQ[text, "<<"],
+					Return[StringJoin[shortenText[text], "\n\n", shorteningNote[line]], Module];
+				];
+			];
+			text = toText[result];
+			If[
+				(* respect any format that has been asked for explicitly *)
+				textFormQ[result] || $outputSetToTeXForm || shortenText[text] === text,
+				Return[text, Module];
+			];
+			(* let Short pick the parts to omit, and only cut the text if that does not help *)
+			short = toText[Short[result, 10]];
+			If[
+				(* NOTE: OutputForm gives nothing at all for some expressions that it considers to be too big *)
+				StringTrim[short] === "" || outputTooLongQ[2 * StringLength[StringDelete[short, WhitespaceCharacter]]],
+				short = shortenText[text];
+			];
+			StringJoin[short, "\n\n", shorteningNote[line]]
+		];
+
 	(* generate HTML for the textual form of a result *)
-	toOutTextHTML[result_] := 
+	toOutTextHTML[FullOutput[result_], line_] := Block[{$OutputLineLimit = Infinity}, toOutTextHTML[result, line]];
+	toOutTextHTML[result_, line_] := 
 		Module[
 			{
 				(* if the result should be marked as TeX *)
@@ -277,8 +314,8 @@ If[
 								isTeX,
 								(* if the result is TeX, do not allow line breaks *)
 								toText[result, Infinity],
-								(* otherwise, just call toText *)
-								toText[result]
+								(* otherwise, use the (shortened) textual form *)
+								toResultText[result, line]
 							],
 							"Unicode"
 						]),
@@ -339,7 +376,8 @@ If[
 		];
 
 	(* generate HTML for the rasterized form of a result *)
-	toOutImageHTML[result_] := 
+	toOutImageHTML[FullOutput[result_], line_] := Block[{$OutputLineLimit = Infinity}, toOutImageHTML[result, line]];
+	toOutImageHTML[result_, line_] := 
 		Module[
 			{
 				(* the rasterization of result *)
@@ -360,7 +398,7 @@ If[
 				,
 				(* if the rasterization did fail (e.g., since the result is too large for an image),
 					display the textual form of the result, rather than an image of an abbreviated result *)
-				Return[toOutTextHTML[result]];
+				Return[toOutTextHTML[result, line]];
 			];
 
 			(* return HTML for the rasterized form of result *)

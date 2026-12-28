@@ -27,6 +27,8 @@ Get[FileNameJoin[{DirectoryName[$InputFileName], "Initialization.wl"}]]; (* $out
 
 Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* textQ, textFormQ, containsPUAQ *)
 
+Get[FileNameJoin[{DirectoryName[$InputFileName], "ShorteningUtilities.wl"}]]; (* $OutputLineLimit, FullOutput, shortenBoxes, resultToBoxes, shorteningNote *)
+
 (************************************
 	symbols for use by the rest of
 		WolframLanguageForJupyter
@@ -520,7 +522,7 @@ If[
 	boxToLaTeX[InterpretationBox[RowBox[{TagBox[head_, "SummaryHead", ___], ___}], expr_, ___]] := summaryToLaTeX[head, expr];
 	(* a part that the frontend displays as an icon, such as a long condition in a ConditionalExpression *)
 	boxToLaTeX[InterpretationBox[DynamicModuleBox[_, TemplateBox[_, "IconizedObject", ___], ___], expr_, ___]] :=
-		boxToLaTeX[ToBoxes[expr, StandardForm]];
+		boxToLaTeX[First[shortenBoxes[ToBoxes[expr, StandardForm]]]];
 	(* a frame that has been asked for, as opposed to one that is a part of how an expression is displayed *)
 	boxToLaTeX[FrameBox[contents_, ___, StripOnInput -> False, ___]] := StringJoin["\\boxed{", boxToLaTeX[contents], "}"];
 	boxToLaTeX[
@@ -661,13 +663,19 @@ If[
 	boxesToLaTeX[boxes_] :=
 		TimeConstrained[
 			Catch[topToLaTeX[boxes], latexTag],
-			$latexTimeLimit,
+			(* converting a long result takes time, but it has been asked for *)
+			If[$OutputLineLimit === Infinity, 6, 1] * $latexTimeLimit,
 			$Failed
 		];
 
 	(* mark a LaTeX string as math, in a way that keeps it aligned to the left like any other output *)
 	markLaTeX[tex_String] := StringJoin["$\\displaystyle ", tex, "$"];
 	markLaTeX[_] := $Failed;
+
+	(* add a note below a LaTeX string *)
+	addNote[tex_String, note_] :=
+		StringJoin["\\begin{array}{l} \\displaystyle ", tex, " \\\\[8pt] \\scriptsize{\\text{", note, "}} \\end{array}"];
+	addNote[_, _] := $Failed;
 
 	(* do boxes contain anything that plain text cannot represent well? *)
 	typesetQ[boxes_] :=
@@ -680,19 +688,24 @@ If[
 		];
 
 	(* the LaTeX form of the result of an evaluation,
-		or $Failed if the result should be displayed as text or as an image *)
-	resultToLaTeX[result_] :=
+		or $Failed if the result should be displayed as text or as an image;
+		line is the number of its output line, for the note that is added if the result is shortened *)
+	resultToLaTeX[FullOutput[result_], line_] := Block[{$OutputLineLimit = Infinity}, resultToLaTeX[result, line]];
+	resultToLaTeX[result_, line_] :=
 		Module[
-			{boxes, tex},
+			{boxes, shortened, fullBoxes, typeset, tex},
 			(* respect any format that has been asked for explicitly *)
 			If[
 				textFormQ[result] || $outputSetToTeXForm,
 				Return[$Failed, Module];
 			];
-			boxes = ToBoxes[result, If[$outputSetToTraditionalForm, TraditionalForm, StandardForm]];
+			{boxes, shortened, fullBoxes} =
+				resultToBoxes[result, If[$outputSetToTraditionalForm, TraditionalForm, StandardForm]];
+			typeset = typesetQ[fullBoxes];
 			If[
-				typesetQ[boxes],
-				Return[markLaTeX[boxesToLaTeX[boxes]], Module];
+				typeset,
+				tex = boxesToLaTeX[boxes];
+				Return[markLaTeX[If[shortened, addNote[tex, shorteningNote[line]], tex]], Module];
 			];
 			(* keep simple results as text, and long results that cannot be broken into lines as well,
 				since text is wrapped *)
@@ -703,7 +716,7 @@ If[
 			tex = boxesToLaTeX[boxes];
 			If[
 				StringQ[tex] && (latexWidth[tex] <= $latexLineWidth || StringStartsQ[tex, "\\begin{aligned}"]),
-				markLaTeX[tex],
+				markLaTeX[If[shortened, addNote[tex, shorteningNote[line]], tex]],
 				$Failed
 			]
 		];
@@ -715,7 +728,7 @@ If[
 			If[
 				MemberQ[args, _InputForm | _OutputForm | _FullForm | _TeXForm] || !typesetQ[boxes],
 				$Failed,
-				markLaTeX[boxesToLaTeX[boxes]]
+				markLaTeX[boxesToLaTeX[First[shortenBoxes[boxes]]]]
 			]
 		];
 
