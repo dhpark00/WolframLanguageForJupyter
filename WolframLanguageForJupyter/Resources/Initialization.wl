@@ -200,6 +200,8 @@ If[
 			"WolframLanguageForJupyter-stdout" -> False,
 
 			(* local to an iteration *)
+			(* flag for if the input should be stored in In[] and Out[], and be counted *)
+			"storeHistory" -> True,
 			(* a received frame as an Association *)
 			"frameAssoc" -> Null,
 			(* type of the reply message frame *)
