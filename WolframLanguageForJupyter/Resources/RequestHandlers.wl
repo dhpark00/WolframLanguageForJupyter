@@ -99,7 +99,29 @@ If[
 *************************************)
 
 	(* handle execute_request message frames received on the shell socket *)
+	(* NOTE: extensions of Jupyter send requests that the user does not see, e.g., to list variables;
+		these must not affect In[], Out[], and %, nor the numbering of the inputs *)
 	executeRequestHandler[] :=
+		With[
+			{silent = TrueQ[loopState["frameAssoc"]["content"]["silent"]]},
+			loopState["storeHistory"] = !silent && loopState["frameAssoc"]["content"]["store_history"] =!= False;
+			If[
+				silent,
+				(* nothing may be sent on the IO Publish socket for a silent request *)
+				Block[
+					{sendFrame},
+					sendFrame[___] := Null;
+					handleExecuteRequest[];
+				];
+				loopState["ioPubReplyFrame"] = Association[];
+				,
+				handleExecuteRequest[];
+			];
+			loopState["storeHistory"] = True;
+		];
+
+	(* evaluate the input of an execute_request, and prepare the reply *)
+	handleExecuteRequest[] :=
 		Module[
 			{
 				(* message formatter function *)

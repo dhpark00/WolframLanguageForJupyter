@@ -577,7 +577,7 @@ If[
 				exprStr = parseTracker["ExpressionString"];
 
 				If[
-					!parseTracker["SyntaxError"],
+					!parseTracker["SyntaxError"] && loopState["storeHistory"],
 					(* increment $Line *)
 					$Line++;
 					(* set InString *)
@@ -609,31 +609,37 @@ If[
 				If[
 					!parseTracker["SyntaxError"],
 					(* set the In[] for this expression *)
-					Unprotect[In];
-					Replace[
-						ToExpression[exprStr, InputForm, Hold],
-						Hold[held_] :> 
-							SetDelayed[
-								In[
-									loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1
-								],
-								held
-							]
+					If[
+						loopState["storeHistory"],
+						Unprotect[In];
+						Replace[
+							ToExpression[exprStr, InputForm, Hold],
+							Hold[held_] :> 
+								SetDelayed[
+									In[
+										loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1
+									],
+									held
+								]
+						];
+						Protect[In];
 					];
-					Protect[In];
 					(* apply $Post to the result *)
 					result = applyHookToValue[$Post, result];
 					(* set the Out[] for this expression *)
 					(* like the main loop, if there is nothing to output because of a final semicolon,
 						store the suppressed value, so that %, %%, and Out[n] can refer to it *)
-					Unprotect[Out];
-					Out[loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1] =
-						Replace[
-							If[result === Null, $suppressedResult, result],
-							(* FullOutput only affects how the result is displayed *)
-							FullOutput[contents_] :> contents
-						];
-					Protect[Out];
+					If[
+						loopState["storeHistory"],
+						Unprotect[Out];
+						Out[loopState["executionCount"] + parseTracker["ExpressionsParsed"] - 1] =
+							Replace[
+								If[result === Null, $suppressedResult, result],
+								(* FullOutput only affects how the result is displayed *)
+								FullOutput[contents_] :> contents
+							];
+						Protect[Out];
+					];
 					(* create the overall result with $PrePrint *)
 					result = applyHookToValue[$PrePrint, result];
 					,
@@ -687,10 +693,14 @@ If[
 				totalResult,
 				"ConsumedIndices" -> 
 					(* if parseTracker["SyntaxError"] is true, one less index was consumed *)
-					If[
+					(* ... and an input that should not be stored consumes none *)
+					Which[
+						!loopState["storeHistory"],
+							0,
 						parseTracker["SyntaxError"],
-						parseTracker["ExpressionsParsed"] - 1,
-						parseTracker["ExpressionsParsed"]
+							parseTracker["ExpressionsParsed"] - 1,
+						True,
+							parseTracker["ExpressionsParsed"]
 					]
 			];
 
