@@ -34,7 +34,7 @@ If[
 																						redirectMessages, simulatedEvaluate *)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "OutputHandlingUtilities.wl"}]]; (* imageQ, toOutTextHTML, toOutImageHTML,
-																							toText, containsPUAQ *)
+																							toResultText, containsPUAQ *)
 
 	Get[FileNameJoin[{DirectoryName[$InputFileName], "LaTeXUtilities.wl"}]]; (* resultToLaTeX *)
 
@@ -241,7 +241,10 @@ If[
 				If[
 					loopState["isCompleteRequestSent"] || TrueQ[totalResult["InteractStatus"]],
 					{},
-					resultToLaTeX /@ totalResult["EvaluationResult"]
+					MapThread[
+						resultToLaTeX,
+						{totalResult["EvaluationResult"], totalResult["EvaluationResultOutputLineIndices"]}
+					]
 				];
 
 			(* if there are any, send each result on its own, in the format that suits it *)
@@ -266,11 +269,11 @@ If[
 							If[
 								StringQ[#2],
 								"text/latex" -> #2,
-								"text/html" -> StringJoin["<div>", If[imageQ[#1], toOutImageHTML[#1], toOutTextHTML[#1]], "</div>"]
+								"text/html" -> StringJoin["<div>", If[imageQ[#1], toOutImageHTML[#1, #3], toOutTextHTML[#1, #3]], "</div>"]
 							],
-							"text/plain" -> toText[#1]
+							"text/plain" -> toResultText[#1, #3]
 						] &,
-						{totalResult["EvaluationResult"], latexResults}
+						{totalResult["EvaluationResult"], latexResults, totalResult["EvaluationResultOutputLineIndices"]}
 					];
 				(* Jupyter expects one execute_result at most, so use display_data for the other results *)
 				sendDisplayData[loopState["frameAssoc"], #1] & /@ Most[resultData];
@@ -355,7 +358,7 @@ If[
 					];
 				,
 				(* convert graphics and the like to an image, and any other output to text *)
-				toOut = (If[imageQ[#1], toOutImageHTML[#1], toOutTextHTML[#1]] &);
+				toOut = (If[imageQ[#1], toOutImageHTML[#1, #2], toOutTextHTML[#1, #2]] &);
 				(* prepare the content for a reply message frame to be sent on the IO Publish socket *)
 				ioPubReplyContent = ExportByteArray[
 					Association[
@@ -394,7 +397,10 @@ If[
 														(* start the grid item *)
 														"<div class=\"grid-item\">",
 														(* show the output line *)
-														toOut[totalResult["EvaluationResult"][[outIndex]]],
+														toOut[
+															totalResult["EvaluationResult"][[outIndex]],
+															totalResult["EvaluationResultOutputLineIndices"][[outIndex]]
+														],
 														(* end the grid item *)
 														"</div>"
 													},
@@ -413,7 +419,10 @@ If[
 													Length[totalResult["EvaluationResult"]] == 0,
 													"",
 													(* otherwise, display a result *)
-													toOut[First[totalResult["EvaluationResult"]]]
+													toOut[
+														First[totalResult["EvaluationResult"]],
+														First[totalResult["EvaluationResultOutputLineIndices"]]
+													]
 												],
 												(* end the element *)
 												"</div>"
@@ -425,7 +434,10 @@ If[
 									StringJoin[
 										Table[
 											{
-												toText[totalResult["EvaluationResult"][[outIndex]]],
+												toResultText[
+													totalResult["EvaluationResult"][[outIndex]],
+													totalResult["EvaluationResultOutputLineIndices"][[outIndex]]
+												],
 												(* -- also, suppress newline if this is the last result *)
 												If[outIndex != Length[totalResult["EvaluationResult"]], "\n", ""]
 											},

@@ -97,6 +97,14 @@ Outputs are strings, for simple textual results, LaTeX, for typeset results, or 
 
 ![in-out-2](images/in-out-02.png)
 
+Outputs that are too long to be read (more than about 50 lines) are shortened, with `<<n>>` standing for `n` omitted parts. Only what is displayed is shortened: `%` and `Out[n]` still have the whole result. To display all of a result, or to change the limit, use:
+
+	FullOutput[%]
+	$OutputLineLimit = 200
+	$OutputLineLimit = Infinity
+
+Results in a form such as `InputForm` are never shortened.
+
 Any messages that occur during evaluation are displayed:
 
 ![in-out-3](images/in-out-03.png)
